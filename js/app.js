@@ -140,7 +140,7 @@ $('#btn-new-notebook').addEventListener('click', () => {
     pickOpts($('#o-cover', sh), (v) => (color = v));
     pickOpts($('#o-tpl', sh), (v) => (tpl = v));
     $('#nb-ok', sh).onclick = async () => {
-      const nb = { id: uid(), name: $('#nb-name', sh).value.trim() || 'Sans titre', color, template: tpl, updated: Date.now(),
+      const nb = { id: uid(), created: Date.now(), name: $('#nb-name', sh).value.trim() || 'Sans titre', color, template: tpl, updated: Date.now(),
         pages: [{ id: uid(), template: tpl, strokes: [] }] };
       await DB.put('notebooks', nb); closeSheet(); openNotebook(nb.id);
     };
@@ -217,7 +217,7 @@ function addPage() {
 }
 $('#pg-prev').onclick = () => gotoPage(state.pi - 1);
 $('#pg-next').onclick = () => (state.pi === state.nb.pages.length - 1 ? addPage() : gotoPage(state.pi + 1));
-$('#ed-back').onclick = async () => { clearTimeout(saveT); state.nb.updated = Date.now(); await DB.put('notebooks', state.nb); show('library'); };
+$('#ed-back').onclick = async () => { if (!state.nb) return show('library'); clearTimeout(saveT); state.nb.updated = Date.now(); await DB.put('notebooks', state.nb); show('library'); };
 addEventListener('resize', () => state.nb && $('#view-editor').classList.contains('active') && layout());
 dark.addEventListener('change', () => { $('#view-editor').classList.contains('active') && draw(); });
 
@@ -422,6 +422,7 @@ $('#ed-menu').onclick = () => {
     <button class="btn-row" id="m-tpl">Changer le papier</button>
     <button class="btn-row" id="m-rename">Renommer le carnet</button>
     <button class="btn-row" id="m-export">Exporter la page (PNG)</button>
+    <button class="btn-row" id="m-json">Exporter le carnet (.json)</button>
     <button class="btn-row danger" id="m-clear">Effacer la page</button>
     <button class="btn-row danger" id="m-delpg">Supprimer la page</button>
     <button class="btn-row danger" id="m-delnb">Supprimer le carnet</button>`, (sh) => {
@@ -435,6 +436,7 @@ $('#ed-menu').onclick = () => {
       if (n && n.trim()) { state.nb.name = n.trim(); $('#ed-title').textContent = state.nb.name; save(); }
       closeSheet();
     };
+    $('#m-json', sh).onclick = () => { closeSheet(); Backup.exportItem('notebooks', state.nb.id); };
     $('#m-export', sh).onclick = () => {
       const c = document.createElement('canvas'); c.width = 1600; c.height = Math.round(1600 * PH / PW);
       renderPage(c.getContext('2d'), page(), c.width, c.height);

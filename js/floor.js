@@ -139,7 +139,7 @@ $('#btn-new-floor').onclick = () => {
   openSheet(`<h3>Nouveau plan</h3><input class="field" id="fp-name" placeholder="Nom (ex. Appartement)" maxlength="60" autocomplete="off">
     <button class="btn-primary" id="fp-ok">Créer</button>`, (sh) => {
     $('#fp-ok', sh).onclick = async () => {
-      const p = { id: uid(), name: $('#fp-name', sh).value.trim() || 'Sans titre', updated: Date.now(), shapes: [] };
+      const p = { id: uid(), created: Date.now(), name: $('#fp-name', sh).value.trim() || 'Sans titre', updated: Date.now(), shapes: [] };
       await DB.put('floors', p); closeSheet(); openFloor(p);
     };
     $('#fp-name', sh).focus();
@@ -223,10 +223,12 @@ $('#fl-menu').onclick = () => {
     <button class="btn-row" id="f-fit">Recentrer la vue</button>
     <button class="btn-row" id="f-rename">Renommer</button>
     <button class="btn-row" id="f-export">Exporter (PNG)</button>
+    <button class="btn-row" id="f-json">Exporter le plan (.json)</button>
     <button class="btn-row danger" id="f-clear">Tout effacer</button>
     <button class="btn-row danger" id="f-del">Supprimer le plan</button>`, (sh) => {
     $('#f-fit', sh).onclick = () => { fitView(); fdraw(); closeSheet(); };
     $('#f-rename', sh).onclick = () => { const n = prompt('Nom du plan', fl.plan.name); if (n && n.trim()) { fl.plan.name = n.trim(); $('#fl-title').textContent = fl.plan.name; fsave(); } closeSheet(); };
+    $('#f-json', sh).onclick = () => { closeSheet(); Backup.exportItem('floors', fl.plan.id); };
     $('#f-export', sh).onclick = () => {
       const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; renderFit(c, fl.plan.shapes, 60);
       const a = document.createElement('a'); a.download = fl.plan.name + '.png'; a.href = c.toDataURL('image/png'); a.click(); closeSheet();
