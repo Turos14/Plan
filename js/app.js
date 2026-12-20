@@ -85,10 +85,11 @@ function renderPage(ctx, page, w, h, live) {
 function show(view) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-  document.body.classList.toggle('editing', view === 'editor' || view === 'floored');
-  if ((view === 'library' || view === 'floors') && typeof Backup !== 'undefined') Backup.auto();
+  document.body.classList.toggle('editing', view === 'editor' || view === 'floored' || view === 'box');
+  if ((view === 'library' || view === 'floors' || view === 'boxes') && typeof Backup !== 'undefined') Backup.auto();
   if (view === 'library') renderLibrary();
   if (view === 'floors') renderFloors();
+  if (view === 'boxes') renderBoxes();
 }
 $$('#tabbar button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
 

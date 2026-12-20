@@ -8,7 +8,7 @@ const Backup = (() => {
   const touch = appleTouch || /Android/.test(navigator.userAgent);
   // dir : dossier lié ; files : id -> { name, updated } (ce qui a déjà été écrit)
   let dir = null, files = {}, last = 0, status = '', writing = null;
-  const TYPES = { notebooks: 'carnet', floors: 'plan' };
+  const TYPES = { notebooks: 'carnet', floors: 'plan', boxes: '3d' };
 
   async function load() {
     const m = await DB.get('meta', 'backup');
@@ -28,6 +28,7 @@ const Backup = (() => {
   // Enregistre l'élément en cours d'édition avant toute sauvegarde
   async function flush() {
     if (typeof state !== 'undefined' && state.nb && $('#view-editor').classList.contains('active')) { clearTimeout(saveT); state.nb.updated = Date.now(); await DB.put('notebooks', state.nb); }
+    if (typeof BX !== 'undefined' && BX.p && $('#view-box').classList.contains('active')) { clearTimeout(BX.saveT); BX.p.updated = Date.now(); await DB.put('boxes', BX.p); }
     if (typeof fl !== 'undefined' && fl.plan && $('#view-floored').classList.contains('active')) { clearTimeout(fl.saveT); fl.plan.updated = Date.now(); await DB.put('floors', fl.plan); }
   }
   const clean = (s) => (String(s || 'Sans titre').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 80) || 'Sans titre');
@@ -37,7 +38,7 @@ const Backup = (() => {
   async function entries() {
     await flush();
     const all = [];
-    for (const store of ['notebooks', 'floors']) for (const it of await DB.all(store)) all.push({ store, it });
+    for (const store of ['notebooks', 'floors', 'boxes']) for (const it of await DB.all(store)) all.push({ store, it });
     all.sort((a, b) => (a.it.created || 0) - (b.it.created || 0) || a.it.id.localeCompare(b.it.id));
     const used = new Map(); // nom en minuscules -> type déjà présent
     for (const e of all) {
@@ -80,8 +81,8 @@ const Backup = (() => {
   async function unlink() { dir = null; files = {}; status = ''; await persist(); updateBadge(); }
 
   // Export manuel : partage (iPhone/iPad → « Enregistrer dans Fichiers ») ou téléchargement
-  async function deliver(list) {
-    const fs = list.map((e) => new File([fileJson(e.store, e.it)], e.name, { type: 'application/json' }));
+  async function deliver(list) { await deliverFiles(list.map((e) => new File([fileJson(e.store, e.it)], e.name, { type: 'application/json' }))); }
+  async function deliverFiles(fs) {
     if (!fs.length) { toast('Rien à exporter'); return; }
     if (touch && navigator.canShare && navigator.canShare({ files: fs })) {
       try { await navigator.share({ files: fs }); last = Date.now(); await persist(); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -106,14 +107,14 @@ const Backup = (() => {
     };
     for (const f of list) {
       let d; try { d = JSON.parse(await f.text()); } catch { bad++; continue; }
-      if (d && d.app === 'carnet' && d.type && d.data) await put(d.type === 'plan' ? 'floors' : 'notebooks', d.data);
+      if (d && d.app === 'carnet' && d.type && d.data) await put(d.type === 'plan' ? 'floors' : d.type === '3d' ? 'boxes' : 'notebooks', d.data);
       else if (d && d.app === 'carnet' && Array.isArray(d.notebooks)) { // ancien format (un seul fichier)
         for (const it of d.notebooks) await put('notebooks', it);
         for (const it of d.floors || []) await put('floors', it);
       } else bad++;
     }
     toast(`${added} ajouté(s), ${updated} mis à jour${bad ? `, ${bad} fichier(s) ignoré(s)` : ''}`);
-    show($('#view-floors').classList.contains('active') ? 'floors' : 'library');
+    show($('#view-floors').classList.contains('active') ? 'floors' : $('#view-boxes').classList.contains('active') ? 'boxes' : 'library');
   }
 
   function updateBadge() { $$('.btn-backup').forEach((b) => b.classList.toggle('warn', status === 'reconnect' || status === 'error')); }
@@ -121,7 +122,7 @@ const Backup = (() => {
   function sheet() {
     const when = last ? new Date(last).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : 'jamais';
     openSheet(`<h3>Sauvegarde</h3>
-      <p class="note">Un fichier <b>.json</b> par carnet et par plan, nommé d’après son titre.<br>Dernière sauvegarde : <b>${when}</b></p>
+      <p class="note">Un fichier <b>.json</b> par carnet, plan et projet 3D, nommé d’après son titre.<br>Dernière sauvegarde : <b>${when}</b></p>
       ${canLink ? (dir ? `
           <p class="note">Dossier lié : <b>${esc(dir.name)}</b><br>Les fichiers sont mis à jour automatiquement quand tu quittes l’app ou reviens à la liste.</p>
           ${status === 'reconnect' ? '<button class="btn-primary" id="b-reco">Autoriser l’accès au dossier</button>' : ''}
@@ -132,7 +133,7 @@ const Backup = (() => {
         : `<button class="btn-primary" id="b-link">Choisir un dossier de sauvegarde…</button>
           <p class="note">Les fichiers y seront créés puis mis à jour automatiquement à chaque fermeture de l’app.</p>`)
       : `<p class="note">${appleTouch ? 'Sur iPhone/iPad, Safari' : 'Ce navigateur'} ne permet pas à une app web d’écrire seule dans un dossier. Exporte régulièrement${appleTouch ? ' : « Enregistrer dans Fichiers » place les fichiers dans le dossier de ton choix (iCloud Drive…)' : ' : les fichiers arrivent dans tes Téléchargements'}.</p>`}
-      <button class="btn-row" id="b-export">Exporter tous les carnets et plans</button>
+      <button class="btn-row" id="b-export">Exporter tous les carnets, plans et projets 3D</button>
       <button class="btn-row" id="b-import">Importer des fichiers…</button>
       <input type="file" id="b-file" accept=".json,application/json" multiple hidden>`, (sh) => {
       const on = (id, fn) => { const el = $(id, sh); if (el) el.onclick = fn; };
@@ -151,5 +152,5 @@ const Backup = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sync(); });
   addEventListener('pagehide', () => sync());
 
-  return { load, sheet, auto: sync, exportItem };
+  return { load, sheet, auto: sync, exportItem, deliverFiles, clean };
 })();

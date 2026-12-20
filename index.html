@@ -120,9 +120,50 @@
       <div class="float-bar glass" id="fl-bar" hidden></div></div>
   </section>
 
+  <!-- 3D : liste des projets -->
+  <section id="view-boxes" class="view">
+    <header class="navbar glass">
+      <div class="nav-row">
+        <button class="btn-text btn-backup">Sauvegarde</button>
+        <button class="btn-text" id="btn-new-box">Nouveau</button>
+      </div>
+      <h1 class="large-title">3D</h1>
+    </header>
+    <div class="scroll">
+      <div id="box-grid" class="grid"></div>
+      <p id="boxes-empty" class="empty" hidden>Aucun projet 3D.<br>Touchez « Nouveau » pour dessiner des faces à assembler.</p>
+    </div>
+  </section>
+
+  <!-- Éditeur 3D -->
+  <section id="view-box" class="view">
+    <header class="navbar glass compact">
+      <div class="nav-row">
+        <button class="btn-text" id="bx-back">‹ 3D</button>
+        <strong id="bx-title" class="ed-title"></strong>
+        <button class="btn-text" id="bx-menu">Options</button>
+      </div>
+      <div class="toolbar">
+        <div class="seg txt" id="bx-modes"><button data-m="faces" class="on">Faces</button><button data-m="assembly">Assemblage</button><button data-m="3d">3D</button></div>
+        <div class="seg txt" id="bx-tools">
+          <button data-tool="select" class="on">Sélection</button>
+          <button data-tool="hand">✋ Main</button>
+          <button data-tool="rect">Rectangle</button>
+          <button data-tool="poly">Polygone</button>
+        </div>
+        <button class="icon-btn" id="bx-undo" aria-label="Annuler">↶</button>
+        <button class="icon-btn" id="bx-redo" aria-label="Rétablir">↷</button>
+      </div>
+      <div class="face-tabs" id="bx-faces"></div>
+    </header>
+    <div class="floor-stage" id="box-stage"><canvas id="box-canvas"></canvas><span class="scale" id="bx-info"></span>
+      <div class="float-bar glass" id="bx-bar" hidden></div></div>
+  </section>
+
   <nav class="tabbar glass" id="tabbar">
     <button data-view="library" class="on"><span class="ti">▦</span><span>Carnets</span></button>
     <button data-view="floors"><span class="ti">◫</span><span>Plans</span></button>
+    <button data-view="boxes"><span class="ti">⬡</span><span>3D</span></button>
   </nav>
 </div>
 
@@ -134,6 +175,7 @@
 <script src="js/geo.js"></script>
 <script src="js/app.js"></script>
 <script src="js/floor.js"></script>
+<script src="js/box.js"></script>
 <script src="js/backup.js"></script>
 </body>
 </html>
