@@ -223,11 +223,13 @@ dark.addEventListener('change', () => { $('#view-editor').classList.contains('ac
 // Outils
 const isEraser = () => state.tool === 'eraser' || (g && g.mode === 'erase');
 function setTool(t) {
-  if (t !== 'eraser' && t !== 'lasso') state.lastDraw = t;
+  if (!['eraser', 'lasso', 'hand'].includes(t)) state.lastDraw = t;
   state.tool = t; sel = []; lasso = null;
   $$('#tools button').forEach((x) => x.classList.toggle('on', x.dataset.tool === t));
   const er = t === 'eraser';
-  $('#colors').hidden = er || t === 'lasso'; $('#eraser-mode').hidden = !er; $('#size').hidden = t === 'lasso';
+  const nodraw = t === 'lasso' || t === 'hand';
+  $('#colors').hidden = er || nodraw; $('#eraser-mode').hidden = !er; $('#size').hidden = nodraw;
+  canvas.style.cursor = t === 'hand' ? 'grab' : '';
   $('#size').min = er ? 4 : 1; $('#size').max = er ? 60 : 24; $('#size').value = er ? state.esize : state.size;
   $$('#eraser-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === state.emode));
   updateSelBar(); schedule();
@@ -338,6 +340,8 @@ canvas.addEventListener('pointerdown', (e) => {
   // bouton gomme d'un stylet (Surface Pen, Wacom…) : gomme temporaire
   if (t === 'eraser' || (e.pointerType === 'pen' && (e.buttons & 32))) {
     g = { mode: 'erase', before: snapshot(), changed: false }; cursor = c; eraseTo(c);
+  } else if (t === 'hand') { // outil Main : déplace la page
+    g = { mode: 'pan', sy: e.clientY, st: $('#page-scroll').scrollTop };
   } else if (t === 'lasso') {
     const b = selBox();
     if (b && c[0] > b[0] && c[0] < b[2] && c[1] > b[1] && c[1] < b[3]) {
@@ -357,6 +361,7 @@ canvas.addEventListener('pointermove', (e) => {
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ev of evs) {
     const c = pos(ev);
+    if (g.mode === 'pan') { $('#page-scroll').scrollTop = g.st - (ev.clientY - g.sy); continue; }
     if (g.mode === 'erase') { cursor = c; eraseTo(c); }
     else if (g.mode === 'lasso') lasso.push(c);
     else if (g.mode === 'move') {
@@ -371,6 +376,7 @@ canvas.addEventListener('pointermove', (e) => {
 const end = (e) => {
   pens.delete(e.pointerId);
   if (!g) return;
+  if (g.mode === 'pan') { g = null; return; }
   if (g.mode === 'draw' && live) {
     if (live.tool !== 'line' || Geo.dist(live.pts[0], live.pts[1]) > 2) { pushUndo(snapshot()); page().strokes.push(live); }
     live = null;

@@ -162,8 +162,8 @@ function fupdate() {
 }
 const isFlEraser = () => fl.tool === 'eraser' || (fl.gest && fl.gest.mode === 'erase');
 function flSetTool(t) {
-  if (!['select', 'eraser'].includes(t)) fl.lastDraw = t;
-  fl.tool = t; fl.sel = -1; $$('#fl-tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t)); fupdate(); fsched();
+  if (!['select', 'eraser', 'hand'].includes(t)) fl.lastDraw = t;
+  fl.tool = t; fl.sel = -1; fc.style.cursor = t === 'hand' ? 'grab' : ''; $$('#fl-tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t)); fupdate(); fsched();
 }
 function flToggleEraser() {
   flSetTool(fl.tool === 'eraser' ? fl.lastDraw : 'eraser');
@@ -322,7 +322,7 @@ fc.addEventListener('pointerdown', (e) => {
   }
   if (fl.ptrs.size > 2) return;
   const raw = toWorld(e), t = fl.tool;
-  if (e.button === 1 || e.button === 2) { fl.gest = { mode: 'pan', sx: e.clientX, sy: e.clientY, ox: fl.ox, oy: fl.oy }; return; }
+  if (e.button === 1 || e.button === 2 || t === 'hand') { fl.gest = { mode: 'pan', sx: e.clientX, sy: e.clientY, ox: fl.ox, oy: fl.oy }; return; }
   if (t === 'eraser' || (e.pointerType === 'pen' && (e.buttons & 32))) { // bouton gomme d'un stylet
     fl.gest = { mode: 'erase', before: fsnap(), changed: false }; fl.cursor = raw; flEraseTo(raw);
   } else if (t === 'select') {
@@ -331,7 +331,7 @@ fc.addEventListener('pointerdown', (e) => {
     else {
       const i = pick(raw); fl.sel = i; fupdate();
       if (i >= 0) fl.gest = { mode: 'move', start: gridSnap(raw), orig: JSON.parse(JSON.stringify(fl.plan.shapes[i])), moved: false };
-      else fl.gest = { mode: 'pan', sx: e.clientX, sy: e.clientY, ox: fl.ox, oy: fl.oy };
+      else fl.gest = null; // le déplacement de la page se fait uniquement avec l'outil Main
     }
   } else if (t === 'text') {
     const s = prompt('Texte'); if (s && s.trim()) { commit(); fl.plan.shapes.push({ t: 'text', p: gridSnap(raw), s: s.trim() }); fsave(); } fl.gest = null;
