@@ -86,6 +86,7 @@ function show(view) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   document.body.classList.toggle('editing', view === 'editor' || view === 'floored');
+  if ((view === 'library' || view === 'floors') && typeof Backup !== 'undefined') Backup.auto();
   if (view === 'library') renderLibrary();
   if (view === 'floors') renderFloors();
 }
@@ -458,4 +459,5 @@ $('#ed-menu').onclick = () => {
 
 /* ---------- Démarrage / PWA ---------- */
 show('library');
+addEventListener('DOMContentLoaded', () => { Backup.load(); $$('.btn-backup').forEach((b) => (b.onclick = Backup.sheet)); });
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -1,5 +1,5 @@
-const CACHE = 'carnet-v5';
-const ASSETS = ['./', 'index.html', 'css/style.css', 'js/db.js', 'js/geo.js', 'js/app.js', 'js/floor.js', 'manifest.webmanifest',
+const CACHE = 'carnet-v6';
+const ASSETS = ['./', 'index.html', 'css/style.css', 'js/db.js', 'js/geo.js', 'js/app.js', 'js/floor.js', 'js/backup.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

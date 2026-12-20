@@ -2,10 +2,10 @@
 const DB = (() => {
   let dbp;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('carnet', 2);
+    const r = indexedDB.open('carnet', 3);
     r.onupgradeneeded = () => {
       const d = r.result;
-      for (const s of ['notebooks', 'items', 'floors'])
+      for (const s of ['notebooks', 'items', 'floors', 'meta'])
         if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
     };
     r.onsuccess = () => res(r.result);

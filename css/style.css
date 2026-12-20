@@ -167,3 +167,9 @@ body.finger #canvas { touch-action: none; }
 .toast { position: fixed; left: 50%; top: calc(var(--sat) + 110px); transform: translate(-50%, -10px); opacity: 0; pointer-events: none;
   padding: 8px 18px; border-radius: 20px; font-weight: 600; font-size: 15px; box-shadow: var(--shadow); z-index: 60; transition: opacity .2s, transform .2s; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Sauvegarde */
+.btn-backup.warn::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: var(--red); margin-left: 5px; vertical-align: middle; }
+#sheet .note { font-size: 14px; color: var(--label-2); margin: 0 4px 12px; }
+#sheet .note b { color: var(--label); font-weight: 600; }
+#sheet .note.danger { color: var(--red); }
