@@ -173,3 +173,10 @@ body.finger #canvas { touch-action: none; }
 #sheet .note { font-size: 14px; color: var(--label-2); margin: 0 4px 12px; }
 #sheet .note b { color: var(--label); font-weight: 600; }
 #sheet .note.danger { color: var(--red); }
+
+/* Verrouillage de la page / du plan */
+.lock-btn .shackle { transform: translateX(0); transition: transform .2s; }
+.lock-btn:not(.on) .shackle { transform: translate(5px, -1px) rotate(12deg); transform-origin: 16px 11px; }
+.lock-btn.on { background: var(--accent); color: #fff; }
+#view-editor.locked .page-scroll { overflow: hidden; touch-action: none; }
+#view-editor.locked #canvas { touch-action: none; }

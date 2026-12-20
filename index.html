@@ -56,6 +56,7 @@
         <div class="colors" id="colors"></div>
         <div class="seg txt" id="eraser-mode" hidden><button data-m="object">Objet</button><button data-m="pixel">Pixel</button></div>
         <input type="range" id="size" min="1" max="24" value="3" aria-label="Épaisseur">
+        <button class="icon-btn lock-btn" id="ed-lock" aria-label="Verrouiller la page" title="Verrouiller la page (empêche de la déplacer)"><svg class="ic-lock" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path class="shackle" d="M8 11V8a4 4 0 018 0v3"/></svg></button>
         <button class="icon-btn" id="undo" aria-label="Annuler" title="Annuler">↶</button>
         <button class="icon-btn" id="redo" aria-label="Rétablir" title="Rétablir">↷</button>
         <button class="icon-btn" id="ed-menu" aria-label="Options" title="Options">⋯</button>
@@ -109,6 +110,7 @@
           <button data-tool="pen">Stylo</button>
           <button data-tool="eraser">Gomme</button>
         </div>
+        <button class="icon-btn lock-btn" id="fl-lock" aria-label="Verrouiller le plan" title="Verrouiller le plan (empêche de le déplacer)"><svg class="ic-lock" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path class="shackle" d="M8 11V8a4 4 0 018 0v3"/></svg></button>
         <button class="icon-btn" id="fl-undo" aria-label="Annuler">↶</button>
         <button class="icon-btn" id="fl-redo" aria-label="Rétablir">↷</button>
         <button class="icon-btn" id="fl-del" aria-label="Supprimer la sélection">🗑</button>

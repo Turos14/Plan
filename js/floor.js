@@ -150,8 +150,20 @@ $('#btn-new-floor').onclick = () => {
 function openFloor(p) {
   fl.plan = p; fl.sel = -1; fl.tmp = null; fl.undo = []; fl.redo = []; flSetTool('select');
   $('#fl-title').textContent = p.name; show('floored');
-  requestAnimationFrame(() => { fitView(); fdraw(); fupdate(); });
+  requestAnimationFrame(() => { if (p.locked && p.view) Object.assign(fl, p.view); else fitView(); flApplyLock(); fdraw(); fupdate(); });
 }
+// Verrouillage : plus de déplacement ni de zoom (doigts, molette, outil Main), le dessin reste possible
+function flApplyLock() {
+  const L = !!fl.plan.locked;
+  $('#fl-lock').classList.toggle('on', L);
+  $('#fl-lock').setAttribute('aria-label', L ? 'Déverrouiller le plan' : 'Verrouiller le plan');
+}
+$('#fl-lock').onclick = () => {
+  const p = fl.plan; p.locked = !p.locked;
+  if (p.locked) p.view = { z: fl.z, ox: fl.ox, oy: fl.oy }; else delete p.view;
+  flApplyLock(); fsave(); toast(p.locked ? 'Plan verrouillé' : 'Plan déverrouillé');
+};
+const flLocked = () => { if (fl.plan && fl.plan.locked) { toast('Plan verrouillé'); return true; } return false; };
 function fsave() { clearTimeout(fl.saveT); fl.saveT = setTimeout(() => { fl.plan.updated = Date.now(); DB.put('floors', fl.plan); }, 400); }
 const fsnap = () => JSON.stringify(fl.plan.shapes);
 function fpush(before) { fl.undo.push(before); if (fl.undo.length > 100) fl.undo.shift(); fl.redo = []; }
@@ -226,7 +238,7 @@ $('#fl-menu').onclick = () => {
     <button class="btn-row" id="f-json">Exporter le plan (.json)</button>
     <button class="btn-row danger" id="f-clear">Tout effacer</button>
     <button class="btn-row danger" id="f-del">Supprimer le plan</button>`, (sh) => {
-    $('#f-fit', sh).onclick = () => { fitView(); fdraw(); closeSheet(); };
+    $('#f-fit', sh).onclick = () => { if (flLocked()) return closeSheet(); fitView(); fdraw(); closeSheet(); };
     $('#f-rename', sh).onclick = () => { const n = prompt('Nom du plan', fl.plan.name); if (n && n.trim()) { fl.plan.name = n.trim(); $('#fl-title').textContent = fl.plan.name; fsave(); } closeSheet(); };
     $('#f-json', sh).onclick = () => { closeSheet(); Backup.exportItem('floors', fl.plan.id); };
     $('#f-export', sh).onclick = () => {
@@ -319,12 +331,14 @@ fc.addEventListener('pointerdown', (e) => {
   fl.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (fl.ptrs.size === 2) { // pincement : annule le geste en cours
     if (fl.gest && fl.gest.before && fl.gest.changed) fl.plan.shapes = JSON.parse(fl.gest.before);
-    fl.tmp = null; const t = twoFinger();
+    fl.tmp = null;
+    if (fl.plan.locked) { fl.gest = { mode: 'none' }; fsched(); return; } // verrouillé : pas de zoom
+    const t = twoFinger();
     fl.gest = { mode: 'pinch', d: t.d, z: fl.z, wx: (t.cx - fl.ox) / fl.z, wy: (t.cy - fl.oy) / fl.z }; fsched(); return;
   }
   if (fl.ptrs.size > 2) return;
   const raw = toWorld(e), t = fl.tool;
-  if (e.button === 1 || e.button === 2 || t === 'hand') { fl.gest = { mode: 'pan', sx: e.clientX, sy: e.clientY, ox: fl.ox, oy: fl.oy }; return; }
+  if (e.button === 1 || e.button === 2 || t === 'hand') { if (flLocked()) { fl.gest = null; return; } fl.gest = { mode: 'pan', sx: e.clientX, sy: e.clientY, ox: fl.ox, oy: fl.oy }; return; }
   if (t === 'eraser' || (e.pointerType === 'pen' && (e.buttons & 32))) { // bouton gomme d'un stylet
     fl.gest = { mode: 'erase', before: fsnap(), changed: false }; fl.cursor = raw; flEraseTo(raw);
   } else if (t === 'select') {
@@ -389,7 +403,7 @@ fc.addEventListener('pointercancel', () => { fl.tmp = null; fl.gest = null; fl.p
 fc.addEventListener('pointerleave', (e) => { if (!fl.gest && e.pointerType !== 'touch') { fl.cursor = null; fsched(); } });
 fc.addEventListener('contextmenu', (e) => e.preventDefault());
 fc.addEventListener('wheel', (e) => {
-  e.preventDefault(); const r = fc.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top;
+  e.preventDefault(); if (fl.plan.locked) return; const r = fc.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top;
   const wx = (cx - fl.ox) / fl.z, wy = (cy - fl.oy) / fl.z;
   fl.z = Math.min(4, Math.max(0.05, fl.z * Math.exp(-e.deltaY * 0.002))); fl.ox = cx - wx * fl.z; fl.oy = cy - wy * fl.z; fsched();
 }, { passive: false });

@@ -167,7 +167,7 @@ async function openNotebook(id) {
   state.nb = await DB.get('notebooks', id); state.pi = 0; sel = []; setTool(state.tool);
   $('#ed-title').textContent = state.nb.name;
   show('editor');
-  requestAnimationFrame(() => { layout(); updateUI(); });
+  requestAnimationFrame(() => { layout(); updateUI(); applyLock(); $('#page-scroll').scrollTop = page().scroll || 0; });
 }
 
 function layout() {
@@ -210,8 +210,20 @@ function updateUI() {
   updateSelBar();
 }
 function gotoPage(i) {
-  state.pi = i; live = null; sel = []; lasso = null; layout(); updateUI(); $('#page-scroll').scrollTop = 0;
+  state.pi = i; live = null; sel = []; lasso = null; layout(); updateUI(); $('#page-scroll').scrollTop = page().scroll || 0; applyLock();
 }
+// Verrouillage de la page : plus aucun défilement (doigt, molette, outil Main), le dessin reste possible
+function applyLock() {
+  const L = !!page().locked;
+  $('#view-editor').classList.toggle('locked', L);
+  $('#ed-lock').classList.toggle('on', L);
+  $('#ed-lock').setAttribute('aria-label', L ? 'Déverrouiller la page' : 'Verrouiller la page');
+}
+$('#ed-lock').onclick = () => {
+  const p = page(); p.locked = !p.locked;
+  if (p.locked) p.scroll = $('#page-scroll').scrollTop; else delete p.scroll;
+  applyLock(); save(); toast(p.locked ? 'Page verrouillée' : 'Page déverrouillée');
+};
 function addPage() {
   state.nb.pages.push({ id: uid(), template: state.nb.template, strokes: [] }); save(); gotoPage(state.nb.pages.length - 1);
 }
@@ -341,7 +353,8 @@ canvas.addEventListener('pointerdown', (e) => {
   // bouton gomme d'un stylet (Surface Pen, Wacom…) : gomme temporaire
   if (t === 'eraser' || (e.pointerType === 'pen' && (e.buttons & 32))) {
     g = { mode: 'erase', before: snapshot(), changed: false }; cursor = c; eraseTo(c);
-  } else if (t === 'hand') { // outil Main : déplace la page
+  } else if (t === 'hand') { // outil Main : déplace la page (sauf si verrouillée)
+    if (page().locked) { toast('Page verrouillée'); return; }
     g = { mode: 'pan', sy: e.clientY, st: $('#page-scroll').scrollTop };
   } else if (t === 'lasso') {
     const b = selBox();
