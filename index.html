@@ -45,11 +45,15 @@
       </div>
       <div class="toolbar" id="toolbar">
         <div class="seg" id="tools">
-          <button data-tool="pen" class="on" aria-label="Stylo" title="Stylo">✎</button>
-          <button data-tool="highlighter" aria-label="Surligneur" title="Surligneur">🖍</button>
-          <button data-tool="eraser" aria-label="Gomme" title="Gomme">⌫</button>
+          <button data-tool="pen" class="on" aria-label="Stylo" title="Stylo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg></button>
+          <button data-tool="highlighter" aria-label="Surligneur" title="Surligneur"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ><path d="M9 15l-4 4v1h5l3-3"/><path d="M9 15l7-9 3 3-6 8z"/></svg></button>
+          <button data-tool="line" aria-label="Ligne" title="Ligne"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ><path d="M5 19L19 5"/></svg></button>
+          <button data-tool="dash" aria-label="Pointillé" title="Pointillé"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ><path d="M5 19L19 5" stroke-dasharray="3.2 3.2"/></svg></button>
+          <button data-tool="lasso" aria-label="Lasso (sélection)" title="Lasso : sélectionner pour déplacer / modifier"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ><ellipse cx="12" cy="10" rx="8" ry="5.5" stroke-dasharray="3 2.5"/><path d="M8 15c-1 2 0 4 2 5"/></svg></button>
+          <button data-tool="eraser" aria-label="Gomme" title="Gomme"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ><path d="M8 20h12"/><path d="M4.5 15.5l9-9a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L11 19H8z"/><path d="M9 11l5 5"/></svg></button>
         </div>
         <div class="colors" id="colors"></div>
+        <div class="seg txt" id="eraser-mode" hidden><button data-m="object">Objet</button><button data-m="pixel">Pixel</button></div>
         <input type="range" id="size" min="1" max="24" value="3" aria-label="Épaisseur">
         <button class="icon-btn" id="undo" aria-label="Annuler" title="Annuler">↶</button>
         <button class="icon-btn" id="redo" aria-label="Rétablir" title="Rétablir">↷</button>
@@ -58,6 +62,7 @@
     </header>
     <div class="scroll page-scroll" id="page-scroll">
       <div id="page-wrap"><canvas id="canvas"></canvas></div>
+      <div class="float-bar glass" id="sel-bar" hidden></div>
       <div class="page-nav">
         <button class="btn-pill" id="pg-prev">‹</button>
         <span id="pg-count"></span>
@@ -94,17 +99,21 @@
           <button data-tool="select" class="on">Sélection</button>
           <button data-tool="wall">Mur</button>
           <button data-tool="rect">Pièce</button>
+          <button data-tool="line">Ligne</button>
+          <button data-tool="dash">Pointillé</button>
           <button data-tool="door">Porte</button>
           <button data-tool="win">Fenêtre</button>
           <button data-tool="text">Texte</button>
           <button data-tool="pen">Stylo</button>
+          <button data-tool="eraser">Gomme</button>
         </div>
         <button class="icon-btn" id="fl-undo" aria-label="Annuler">↶</button>
         <button class="icon-btn" id="fl-redo" aria-label="Rétablir">↷</button>
         <button class="icon-btn" id="fl-del" aria-label="Supprimer la sélection">🗑</button>
       </div>
     </header>
-    <div class="floor-stage" id="floor-stage"><canvas id="floor-canvas"></canvas><span class="scale" id="fl-scale"></span></div>
+    <div class="floor-stage" id="floor-stage"><canvas id="floor-canvas"></canvas><span class="scale" id="fl-scale"></span>
+      <div class="float-bar glass" id="fl-bar" hidden></div></div>
   </section>
 
   <nav class="tabbar glass" id="tabbar">
@@ -118,6 +127,7 @@
 <div id="sheet" class="glass" hidden role="dialog" aria-modal="true"></div>
 
 <script src="js/db.js"></script>
+<script src="js/geo.js"></script>
 <script src="js/app.js"></script>
 <script src="js/floor.js"></script>
 </body>

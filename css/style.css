@@ -143,8 +143,27 @@ body.finger #canvas { touch-action: none; }
 .seg.wide button { width: auto; padding: 0 12px; font-size: 14px; white-space: nowrap; flex: none; }
 .floor-stage { flex: 1; position: relative; background: var(--bg-2); overflow: hidden; }
 #floor-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.scale { position: absolute; left: 12px; bottom: calc(var(--sab) + 12px); font-size: 12px; color: var(--label-2); background: var(--glass);
+.scale { position: absolute; left: 12px; top: 10px; font-size: 12px; color: var(--label-2); background: var(--glass);
   padding: 4px 10px; border-radius: 12px; pointer-events: none; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .nb .cover.plan { background: var(--bg-2); color: var(--label); box-shadow: var(--shadow), 0 0 0 .5px var(--sep); padding: 0; aspect-ratio: 4/3; border-radius: 14px; }
 .nb .cover.plan::before { display: none; }
 .nb .cover.plan canvas { background: var(--bg-2); }
+
+/* Barres flottantes (sélection, gomme) */
+.float-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab) + 64px); z-index: 15;
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 22px; box-shadow: var(--shadow);
+  border: .5px solid var(--sep); max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.float-bar::-webkit-scrollbar { display: none; }
+#fl-bar { position: absolute; bottom: calc(var(--sab) + 14px); }
+.float-bar .colors button { width: 24px; height: 24px; }
+.float-bar input[type=range] { width: 110px; accent-color: var(--accent); }
+.vsep { width: .5px; align-self: stretch; background: var(--sep); margin: 2px 2px; flex: none; }
+.lbl-s { font-size: 13px; color: var(--label-2); flex: none; }
+.chip { padding: 5px 12px; border-radius: 14px; background: var(--fill); font-size: 14px; flex: none; }
+.chip.on { background: var(--accent); color: #fff; }
+.icon-btn.danger { color: var(--red); }
+.seg svg { display: block; margin: auto; }
+.seg.txt button { width: auto; padding: 0 12px; font-size: 14px; }
+.toast { position: fixed; left: 50%; top: calc(var(--sat) + 110px); transform: translate(-50%, -10px); opacity: 0; pointer-events: none;
+  padding: 8px 18px; border-radius: 20px; font-weight: 600; font-size: 15px; box-shadow: var(--shadow); z-index: 60; transition: opacity .2s, transform .2s; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
