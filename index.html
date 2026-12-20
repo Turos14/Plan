@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Carnet</title>
+<meta name="description" content="Prise de notes manuscrites et plans, style iOS.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Carnet">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Vue Bibliothèque -->
+  <section id="view-library" class="view active">
+    <header class="navbar glass">
+      <div class="nav-row">
+        <span class="nav-side"></span>
+        <button class="btn-text" id="btn-new-notebook">Nouveau</button>
+      </div>
+      <h1 class="large-title">Bibliothèque</h1>
+    </header>
+    <div class="scroll">
+      <div id="notebook-grid" class="grid"></div>
+      <p id="library-empty" class="empty" hidden>Aucun carnet.<br>Touchez « Nouveau » pour commencer.</p>
+    </div>
+  </section>
+
+  <!-- Vue Plans -->
+  <section id="view-plans" class="view">
+    <header class="navbar glass">
+      <div class="nav-row">
+        <button class="btn-text" id="btn-today">Aujourd’hui</button>
+        <button class="btn-text" id="btn-new-item">Ajouter</button>
+      </div>
+      <h1 class="large-title">Plans</h1>
+    </header>
+    <div class="scroll">
+      <div class="card calendar">
+        <div class="cal-head">
+          <button class="icon-btn" id="cal-prev" aria-label="Mois précédent">‹</button>
+          <strong id="cal-title"></strong>
+          <button class="icon-btn" id="cal-next" aria-label="Mois suivant">›</button>
+        </div>
+        <div class="cal-week" id="cal-week"></div>
+        <div class="cal-days" id="cal-days"></div>
+      </div>
+      <h2 class="section-title" id="day-title"></h2>
+      <ul class="list card" id="day-list"></ul>
+      <p id="day-empty" class="empty small" hidden>Rien de prévu ce jour-là.</p>
+    </div>
+  </section>
+
+  <!-- Éditeur de carnet -->
+  <section id="view-editor" class="view">
+    <header class="navbar glass compact">
+      <div class="nav-row">
+        <button class="btn-text" id="ed-back">‹ Bibliothèque</button>
+        <strong id="ed-title" class="ed-title"></strong>
+        <button class="btn-text" id="ed-pages">Pages</button>
+      </div>
+      <div class="toolbar" id="toolbar">
+        <div class="seg" id="tools">
+          <button data-tool="pen" class="on" aria-label="Stylo" title="Stylo">✎</button>
+          <button data-tool="highlighter" aria-label="Surligneur" title="Surligneur">🖍</button>
+          <button data-tool="eraser" aria-label="Gomme" title="Gomme">⌫</button>
+        </div>
+        <div class="colors" id="colors"></div>
+        <input type="range" id="size" min="1" max="24" value="3" aria-label="Épaisseur">
+        <button class="icon-btn" id="undo" aria-label="Annuler" title="Annuler">↶</button>
+        <button class="icon-btn" id="redo" aria-label="Rétablir" title="Rétablir">↷</button>
+        <button class="icon-btn" id="ed-menu" aria-label="Options" title="Options">⋯</button>
+      </div>
+    </header>
+    <div class="scroll page-scroll" id="page-scroll">
+      <div id="page-wrap"><canvas id="canvas"></canvas></div>
+      <div class="page-nav">
+        <button class="btn-pill" id="pg-prev">‹</button>
+        <span id="pg-count"></span>
+        <button class="btn-pill" id="pg-next">›</button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabbar glass" id="tabbar">
+    <button data-view="library" class="on"><span class="ti">▦</span><span>Carnets</span></button>
+    <button data-view="plans"><span class="ti">▤</span><span>Plans</span></button>
+  </nav>
+</div>
+
+<!-- Feuille modale générique -->
+<div id="sheet-backdrop" hidden></div>
+<div id="sheet" class="glass" hidden role="dialog" aria-modal="true"></div>
+
+<script src="js/db.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
