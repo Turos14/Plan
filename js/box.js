@@ -5,7 +5,7 @@ const BSNAP = 5;
 const LINK_COLORS = ['#007aff', '#ff9500', '#34c759', '#af52de', '#ff2d55', '#30b0c7', '#ffcc00', '#a2845e'];
 const BX = {
   p: null, mode: 'faces', fi: 0, tool: 'select', z: 2, ox: 0, oy: 0, tmp: null, hover: null,
-  selV: -1, selE: -1, pick: null, selLink: -1, joints: true, undo: [], redo: [], ptrs: new Map(), gest: null, saveT: 0,
+  selV: -1, selE: -1, selH: -1, pick: null, selLink: -1, joints: true, undo: [], redo: [], ptrs: new Map(), gest: null, saveT: 0,
   rot: { yaw: -0.7, pitch: 0.55, zoom: 1 },
 };
 const bc = $('#box-canvas'), bx = bc.getContext('2d'), bstage = $('#box-stage');
@@ -25,6 +25,46 @@ function bboxPts(pts) {
 function lineX(p, d, q, e) {
   const den = d[0] * e[1] - d[1] * e[0]; if (Math.abs(den) < 1e-9) return null;
   const t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den; return [p[0] + d[0] * t, p[1] + d[1] * t];
+}
+/* Découpes intérieures : { t:'rect', a, b } | { t:'circle', c, r } | { t:'poly', pts } */
+const CIRC_N = 64;
+function holePts(h) {
+  if (h.t === 'rect') { const x0 = Math.min(h.a[0], h.b[0]), x1 = Math.max(h.a[0], h.b[0]), y0 = Math.min(h.a[1], h.b[1]), y1 = Math.max(h.a[1], h.b[1]); return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
+  if (h.t === 'circle') return Array.from({ length: CIRC_N }, (_, i) => [h.c[0] + h.r * Math.cos(i / CIRC_N * 2 * Math.PI), h.c[1] + h.r * Math.sin(i / CIRC_N * 2 * Math.PI)]);
+  return area(h.pts) < 0 ? h.pts.slice().reverse() : h.pts;
+}
+function holeHandles(h) {
+  if (h.t === 'rect') return [h.a, h.b, [h.a[0], h.b[1]], [h.b[0], h.a[1]]];
+  if (h.t === 'circle') return [[h.c[0] + h.r, h.c[1]]];
+  return h.pts;
+}
+function setHoleHandle(h, i, p, raw) {
+  if (h.t === 'rect') { if (i === 0) h.a = p; else if (i === 1) h.b = p; else if (i === 2) { h.a = [p[0], h.a[1]]; h.b = [h.b[0], p[1]]; } else { h.b = [p[0], h.b[1]]; h.a = [h.a[0], p[1]]; } }
+  else if (h.t === 'circle') h.r = Math.max(0.5, Math.round(Geo.dist(raw, h.c) * 2) / 2);
+  else h.pts[i] = p;
+}
+function moveHole(h, dx, dy) {
+  for (const k of ['a', 'b', 'c']) if (h[k]) h[k] = [h[k][0] + dx, h[k][1] + dy];
+  if (h.pts) h.pts = h.pts.map((q) => [q[0] + dx, q[1] + dy]);
+}
+/* Décalage d'un contour (aire > 0) : dd > 0 vers l'extérieur. Sert à compenser le kerf du laser. */
+function offsetPoly(pts, dd) {
+  if (!dd || pts.length < 3) return pts;
+  const lines = [];
+  for (let i = 0; i < pts.length; i++) {
+    const P = pts[i], Q = pts[(i + 1) % pts.length], L = Geo.dist(P, Q); if (L < 1e-9) continue;
+    const d = [(Q[0] - P[0]) / L, (Q[1] - P[1]) / L];
+    lines.push({ p: [P[0] + d[1] * dd, P[1] - d[0] * dd], d });
+  }
+  return lines.map((cur, i) => { const prev = lines[(i - 1 + lines.length) % lines.length]; return lineX(prev.p, prev.d, cur.p, cur.d) || cur.p; });
+}
+// Contours réellement découpés (encoches + découpes + kerf)
+function cutShapes(f, proj) {
+  const k = (proj.kerf || 0) / 2, base = proj.thickness > 0 ? jointPoly(f, proj) : (area(f.pts) < 0 ? f.pts.slice().reverse() : f.pts);
+  return {
+    outer: offsetPoly(base, k),
+    holes: (f.holes || []).map((h) => (h.t === 'circle' ? { c: h.c, r: Math.max(0.05, h.r - k) } : { pts: offsetPoly(holePts(h), -k) })),
+  };
 }
 const fmtMm = (v) => (Math.round(v * 10) / 10).toLocaleString('fr-FR') + ' mm';
 
@@ -173,6 +213,15 @@ function drawFace2D(c, f, proj, z, col, off, opts = {}) {
     const txt = opts.lengths ? fmtMm(Geo.dist(P, Q)) + (li >= 0 ? ` · ${li + 1}` : '') : li >= 0 ? `Lien ${li + 1}` : '';
     if (txt) edgeLabel(c, P, Q, txt, z, li >= 0 ? (linkBad(proj, proj.links[li]) ? css('--red') : linkColor(li)) : col.dim, off);
   });
+  (f.holes || []).forEach((h, hi) => {
+    const hp = holePts(h); pathPoly(c, hp, off); c.fillStyle = col.bg; c.fill();
+    c.strokeStyle = hi === opts.selH ? col.acc : col.ink; c.lineWidth = (hi === opts.selH ? 2.5 : 1.4) / z; c.stroke();
+    if (opts.lengths) {
+      const b = bboxPts(hp), t = h.t === 'circle' ? `Ø ${fmtMm(h.r * 2)}` : `${fmtMm(b[2] - b[0])} × ${fmtMm(b[3] - b[1])}`;
+      c.save(); c.font = `${10 / z}px -apple-system, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = hi === opts.selH ? col.acc : col.dim;
+      c.fillText(t, (b[0] + b[2]) / 2 + off[0], (b[1] + b[3]) / 2 + off[1]); c.restore();
+    }
+  });
   if (opts.name) {
     const b = bboxPts(f.pts);
     c.save(); c.font = `600 ${13 / z}px -apple-system, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col.ink;
@@ -189,18 +238,24 @@ function bdraw() {
   if (BX.mode === 'faces') {
     bgrid(z, w, h, col);
     const f = curF();
-    if (f) drawFace2D(bx, f, BX.p, z, col, [0, 0], { lengths: true, selE: BX.tool === 'select' ? BX.selE : -1 });
+    if (f) drawFace2D(bx, f, BX.p, z, col, [0, 0], { lengths: true, selE: BX.tool === 'select' ? BX.selE : -1, selH: BX.tool === 'select' ? BX.selH : -1 });
     if (BX.tmp && BX.tmp.t === 'poly') {
       const pts = BX.hover ? [...BX.tmp.pts, BX.hover] : BX.tmp.pts;
       bx.strokeStyle = col.acc; bx.lineWidth = 2 / z; bx.beginPath(); pts.forEach((p, i) => (i ? bx.lineTo(...p) : bx.moveTo(...p))); bx.stroke();
       for (let i = 1; i < pts.length; i++) edgeLabel(bx, pts[i - 1], pts[i], fmtMm(Geo.dist(pts[i - 1], pts[i])), z, col.acc);
       bx.fillStyle = col.acc; for (const p of BX.tmp.pts) { bx.beginPath(); bx.arc(p[0], p[1], 4 / z, 0, 7); bx.fill(); }
-    } else if (BX.tmp && BX.tmp.t === 'rect') {
+    } else if (BX.tmp && BX.tmp.t === 'hcircle') {
+      bx.strokeStyle = col.acc; bx.lineWidth = 2 / z; bx.beginPath(); bx.arc(BX.tmp.c[0], BX.tmp.c[1], BX.tmp.r, 0, 7); bx.stroke();
+      edgeLabel(bx, [BX.tmp.c[0] - BX.tmp.r, BX.tmp.c[1] - BX.tmp.r], [BX.tmp.c[0] + BX.tmp.r, BX.tmp.c[1] - BX.tmp.r], `Ø ${fmtMm(BX.tmp.r * 2)}`, z, col.acc);
+    } else if (BX.tmp && (BX.tmp.t === 'rect' || BX.tmp.t === 'hrect')) {
       const [a, b] = [BX.tmp.a, BX.tmp.b];
       bx.strokeStyle = col.acc; bx.lineWidth = 2 / z; bx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
       edgeLabel(bx, [Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.min(a[1], b[1])], fmtMm(Math.abs(b[0] - a[0])), z, col.acc);
       edgeLabel(bx, [Math.max(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])], fmtMm(Math.abs(b[1] - a[1])), z, col.acc);
     }
+    if (f && BX.tool === 'select' && BX.selH >= 0 && f.holes && f.holes[BX.selH]) holeHandles(f.holes[BX.selH]).forEach((p) => {
+      bx.fillStyle = col.bg; bx.strokeStyle = col.acc; bx.lineWidth = 2 / z; bx.beginPath(); bx.arc(p[0], p[1], 6 / z, 0, 7); bx.fill(); bx.stroke();
+    });
     if (f && BX.tool === 'select') f.pts.forEach((p, i) => {
       bx.fillStyle = i === BX.selV ? col.acc : col.bg; bx.strokeStyle = col.acc; bx.lineWidth = 2 / z;
       bx.beginPath(); bx.arc(p[0], p[1], 6 / z, 0, 7); bx.fill(); bx.stroke();
@@ -218,7 +273,8 @@ function draw3D(dpr, w, h, col) {
   BX.p.faces.forEach((f, i) => {
     if (!fr[f.id]) return;
     const P = (BX.joints ? jointPoly(f, BX.p) : f.pts).map((q) => map3(fr[f.id], q));
-    polys.push({ i, P, N: v3.cross(fr[f.id].U, fr[f.id].V), f });
+    const H = (f.holes || []).map((h) => holePts(h).map((q) => map3(fr[f.id], q)));
+    polys.push({ i, P, H, N: v3.cross(fr[f.id].U, fr[f.id].V), f });
   });
   bx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!polys.length) {
@@ -232,13 +288,14 @@ function draw3D(dpr, w, h, col) {
   const rot = (v) => { const x = cy * v[0] + sy * v[2], z1 = -sy * v[0] + cy * v[2]; return [x, cp * v[1] - sp * z1, sp * v[1] + cp * z1]; };
   const s = zoom * Math.min(w, h) * 0.42 / R, proj = (q) => { const r = rot(v3.sub(q, c)); return [w / 2 + r[0] * s, h / 2 - r[1] * s, r[2]]; };
   const L = [0.35, 0.8, -0.5], Ln = Math.hypot(...L);
-  const drawn = polys.map((p) => { const S = p.P.map(proj); return { ...p, S, depth: S.reduce((a, q) => a + q[2], 0) / S.length }; })
+  const drawn = polys.map((p) => { const S = p.P.map(proj), SH = p.H.map((h) => h.map(proj)); return { ...p, S, SH, depth: S.reduce((a, q) => a + q[2], 0) / S.length }; })
     .sort((a, b) => b.depth - a.depth);
   const dk = dark.matches;
   for (const p of drawn) {
     const n = rot(p.N), nl = Math.hypot(...n) || 1, li = Math.abs((n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / nl / Ln);
-    bx.beginPath(); p.S.forEach((q, i) => (i ? bx.lineTo(q[0], q[1]) : bx.moveTo(q[0], q[1]))); bx.closePath();
-    bx.fillStyle = `hsla(${faceHue(p.i)} 65% ${(dk ? 28 : 52) + li * (dk ? 24 : 30)}% / .92)`; bx.fill();
+    bx.beginPath();
+    for (const ring of [p.S, ...p.SH]) { ring.forEach((q, i) => (i ? bx.lineTo(q[0], q[1]) : bx.moveTo(q[0], q[1]))); bx.closePath(); }
+    bx.fillStyle = `hsla(${faceHue(p.i)} 65% ${(dk ? 28 : 52) + li * (dk ? 24 : 30)}% / .92)`; bx.fill('evenodd');
     bx.strokeStyle = dk ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.55)'; bx.lineWidth = 1; bx.lineJoin = 'round'; bx.stroke();
   }
   // côtés reliés
@@ -276,7 +333,7 @@ function thumb(cv, proj) {
   const z = Math.min((cv.width - 30) / (b[2] - b[0] || 1), (cv.height - 30) / (b[3] - b[1] || 1));
   c.setTransform(z, 0, 0, z, (cv.width - (b[2] - b[0]) * z) / 2 - b[0] * z, (cv.height - (b[3] - b[1]) * z) / 2 - b[1] * z);
   const old = BX.joints; BX.joints = true;
-  for (const f of faces) { pathPoly(c, proj.thickness > 0 ? jointPoly(f, proj) : f.pts, pos[f.id]); c.fillStyle = `hsla(${faceHue(proj.faces.indexOf(f))} 70% 55% / .18)`; c.fill(); c.strokeStyle = col.ink; c.lineWidth = 1.2 / z; c.stroke(); }
+  for (const f of faces) { for (const h of f.holes || []) { pathPoly(c, holePts(h), pos[f.id]); c.strokeStyle = col.ink; c.lineWidth = 1 / z; c.stroke(); } pathPoly(c, proj.thickness > 0 ? jointPoly(f, proj) : f.pts, pos[f.id]); c.fillStyle = `hsla(${faceHue(proj.faces.indexOf(f))} 70% 55% / .18)`; c.fill(); c.strokeStyle = col.ink; c.lineWidth = 1.2 / z; c.stroke(); }
   BX.joints = old; c.setTransform(1, 0, 0, 1, 0, 0);
 }
 $('#box-grid').addEventListener('click', async (e) => { const b = e.target.closest('.nb'); if (b) openBox(await DB.get('boxes', b.dataset.id)); });
@@ -323,9 +380,9 @@ function openBox(p, mode = 'faces') {
   requestAnimationFrame(() => setMode(mode));
 }
 function bsave() { clearTimeout(BX.saveT); BX.saveT = setTimeout(() => { BX.p.updated = Date.now(); DB.put('boxes', BX.p); }, 400); }
-const bsnap = () => JSON.stringify({ faces: BX.p.faces, links: BX.p.links, thickness: BX.p.thickness, finger: BX.p.finger });
+const bsnap = () => JSON.stringify({ faces: BX.p.faces, links: BX.p.links, thickness: BX.p.thickness, finger: BX.p.finger, kerf: BX.p.kerf || 0 });
 function bpush(before = bsnap()) { BX.undo.push(before); if (BX.undo.length > 100) BX.undo.shift(); BX.redo = []; }
-function brestore(s) { Object.assign(BX.p, JSON.parse(s)); BX.fi = Math.min(BX.fi, BX.p.faces.length - 1); BX.selV = BX.selE = BX.selLink = -1; BX.pick = null; }
+function brestore(s) { Object.assign(BX.p, JSON.parse(s)); BX.fi = Math.min(BX.fi, BX.p.faces.length - 1); BX.selV = BX.selE = BX.selH = BX.selLink = -1; BX.pick = null; }
 function bchanged() { bsave(); bupdate(); bsched(); }
 $('#bx-undo').onclick = () => { if (!BX.undo.length) return; BX.redo.push(bsnap()); brestore(BX.undo.pop()); bchanged(); };
 $('#bx-redo').onclick = () => { if (!BX.redo.length) return; BX.undo.push(bsnap()); brestore(BX.redo.pop()); bchanged(); };
@@ -345,7 +402,7 @@ function fitBox() {
   BX.ox = w / 2 - (b[0] + b[2]) / 2 * BX.z; BX.oy = h / 2 - (b[1] + b[3]) / 2 * BX.z - 20;
 }
 function setMode(m) {
-  BX.mode = m; BX.tmp = null; BX.pick = null; BX.selLink = -1; BX.selV = BX.selE = -1;
+  BX.mode = m; BX.tmp = null; BX.pick = null; BX.selLink = -1; BX.selV = BX.selE = BX.selH = -1;
   $$('#bx-modes button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   $('#bx-tools').hidden = m !== 'faces'; $('#bx-faces').hidden = m !== 'faces';
   bc.style.cursor = m === '3d' ? 'grab' : '';
@@ -354,14 +411,14 @@ function setMode(m) {
 }
 $('#bx-modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 function bSetTool(t) {
-  BX.tool = t; BX.tmp = null; BX.selV = BX.selE = -1; bc.style.cursor = t === 'hand' ? 'grab' : '';
+  BX.tool = t; BX.tmp = null; BX.selV = BX.selE = BX.selH = -1; bc.style.cursor = t === 'hand' ? 'grab' : '';
   $$('#bx-tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t)); bupdate(); bsched();
 }
 $('#bx-tools').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) bSetTool(b.dataset.tool); });
 $('#bx-faces').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.add) { bpush(); BX.p.faces.push({ id: uid(), name: `Face ${BX.p.faces.length + 1}`, pts: [] }); BX.fi = BX.p.faces.length - 1; bsave(); bSetTool('rect'); }
-  else { BX.fi = +b.dataset.i; BX.selV = BX.selE = -1; BX.tmp = null; }
+  else { BX.fi = +b.dataset.i; BX.selV = BX.selE = BX.selH = -1; BX.tmp = null; }
   fitBox(); bupdate(); bdraw();
 });
 
@@ -376,6 +433,30 @@ function setFacePts(pts) {
   f.pts = pts.map((p) => [p[0], p[1]]); remapLinks(f.id, () => -1);
   if (had) toast('Les liens de cette face ont été supprimés');
   BX.tmp = null; bchanged();
+}
+function addHole(h) {
+  const f = curF(); if (!f || f.pts.length < 3) { toast('Dessine d’abord le contour de la face'); return; }
+  bpush(); (f.holes ||= []).push(h); BX.tmp = null;
+  if (!holePts(h).every((p) => Geo.inPoly(p, f.pts))) toast('Attention : la découpe dépasse de la face');
+  bchanged();
+}
+function holeDialog() {
+  const f = curF(), h = f.holes[BX.selH], hp = holePts(h), bb = bboxPts(hp), r1 = (v) => Math.round(v * 10) / 10;
+  const fields = h.t === 'circle' ? [['Centre X', r1(h.c[0])], ['Centre Y', r1(h.c[1])], ['Diamètre', r1(h.r * 2)]]
+    : h.t === 'rect' ? [['Gauche (X)', r1(bb[0])], ['Haut (Y)', r1(bb[1])], ['Largeur', r1(bb[2] - bb[0])], ['Hauteur', r1(bb[3] - bb[1])]]
+    : [['Gauche (X)', r1(bb[0])], ['Haut (Y)', r1(bb[1])]];
+  openSheet(`<h3>Découpe</h3><div class="row" style="flex-wrap:wrap">${fields.map(([l, v], i) => `<div style="min-width:40%"><label class="lbl">${l} (mm)</label><input class="field" id="hd-${i}" type="number" inputmode="decimal" value="${v}"></div>`).join('')}</div>
+    <p class="note">Repère : coin haut gauche de la grille (0, 0).</p><button class="btn-primary" id="hd-ok">Valider</button>`, (sh) => {
+    $('#hd-ok', sh).onclick = () => {
+      const v = fields.map((_, i) => parseFloat($(`#hd-${i}`, sh).value.replace(',', '.')));
+      if (v.some((x) => !Number.isFinite(x))) return;
+      bpush();
+      if (h.t === 'circle') { if (!(v[2] > 0)) return; h.c = [v[0], v[1]]; h.r = v[2] / 2; }
+      else if (h.t === 'rect') { if (!(v[2] > 0 && v[3] > 0)) return; h.a = [v[0], v[1]]; h.b = [v[0] + v[2], v[1] + v[3]]; }
+      else moveHole(h, v[0] - bb[0], v[1] - bb[1]);
+      closeSheet(); bchanged();
+    };
+  });
 }
 function rectDialog() {
   const f = curF(), b = f && f.pts.length ? bboxPts(f.pts) : [0, 0, 100, 60];
@@ -396,13 +477,16 @@ function bupdate() {
   if (BX.mode === 'faces') $('#bx-faces').innerHTML = BX.p.faces.map((f, i) => `<button class="chip ${i === BX.fi ? 'on' : ''}" data-i="${i}">${esc(f.name)}</button>`).join('') + '<button class="chip" data-add="1">＋ Face</button>';
   const bar = $('#bx-bar'), f = curF(); let html = '';
   if (BX.mode === 'faces') {
-    if (BX.tool === 'poly' && BX.tmp) html = `<span class="lbl-s">${BX.tmp.pts.length} point(s)</span><button class="chip on" data-a="close">Terminer</button><button class="chip" data-a="cancel">Annuler</button>`;
+    if ((BX.tool === 'poly' || BX.tool === 'hpoly') && BX.tmp) html = `<span class="lbl-s">${BX.tmp.pts.length} point(s)</span><button class="chip on" data-a="close">Terminer</button><button class="chip" data-a="cancel">Annuler</button>`;
     else if (BX.tool === 'rect') html = `<button class="chip" data-a="dims">Dimensions…</button>`;
+    else if (BX.tool === 'select' && BX.selH >= 0 && f && f.holes && f.holes[BX.selH]) html = `<span class="lbl-s">Découpe ${f.holes[BX.selH].t === 'circle' ? 'ronde' : f.holes[BX.selH].t === 'rect' ? 'rectangulaire' : 'polygone'}</span><button class="chip" data-a="hdims">Dimensions…</button><button class="chip" data-a="hdup">Dupliquer</button><button class="icon-btn danger" data-a="hdel" aria-label="Supprimer la découpe">🗑</button>`;
+    else if (BX.tool === 'hrect' || BX.tool === 'hcircle') html = `<span class="lbl-s">Glisse pour dessiner la découpe</span>`;
     else if (BX.tool === 'select' && BX.selV >= 0 && f) html = `<span class="lbl-s">Point ${BX.selV + 1}</span><button class="chip" data-a="delv">Supprimer le point</button>`;
     else if (BX.tool === 'select' && BX.selE >= 0 && f) html = `<button class="chip" data-a="len">Longueur : ${fmtMm(edgeLen(f, BX.selE))}</button><button class="chip" data-a="split">Ajouter un point</button>`;
   } else if (BX.mode === 'assembly') {
     html = `<span class="lbl-s">Épaisseur</span><input class="num" id="bx-t" type="number" inputmode="decimal" step="0.1" min="0" value="${BX.p.thickness}"><span class="lbl-s">mm</span>
       <span class="vsep"></span><span class="lbl-s">Doigts</span><input class="num" id="bx-fw" type="number" inputmode="decimal" step="0.5" min="0" placeholder="auto" value="${BX.p.finger || ''}"><span class="lbl-s">mm</span>
+      <span class="vsep"></span><span class="lbl-s">Kerf</span><input class="num" id="bx-k" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="${BX.p.kerf || ''}"><span class="lbl-s">mm</span>
       <button class="chip ${BX.joints ? 'on' : ''}" data-a="joints">Encoches</button>`;
     const l = BX.p.links[BX.selLink];
     if (l) {
@@ -411,18 +495,22 @@ function bupdate() {
         ${Math.abs(la - lb) > 0.5 ? `<span class="lbl-s danger">${fmtMm(la)} ≠ ${fmtMm(lb)}</span>` : ''}
         <button class="chip" data-a="flip">Inverser le pli</button><button class="icon-btn danger" data-a="unlink" aria-label="Supprimer le lien">🗑</button>`;
     }
-  } else html = `<button class="chip ${BX.joints ? 'on' : ''}" data-a="joints">Encoches</button><button class="chip" data-a="reset">Vue initiale</button><button class="chip on" data-a="svg">Exporter les SVG</button>`;
+  } else html = `<span class="lbl-s">Kerf</span><input class="num" id="bx-k" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="${BX.p.kerf || ''}"><span class="lbl-s">mm</span><span class="vsep"></span><button class="chip ${BX.joints ? 'on' : ''}" data-a="joints">Encoches</button><button class="chip" data-a="reset">Vue initiale</button><button class="chip on" data-a="svg">Exporter les SVG</button>`;
   bar.hidden = !html; bar.innerHTML = html;
 }
 $('#bx-bar').addEventListener('change', (e) => {
   const v = parseFloat(String(e.target.value).replace(',', '.'));
   if (e.target.id === 'bx-t') { bpush(); BX.p.thickness = v >= 0 ? v : 0; bchanged(); }
+  if (e.target.id === 'bx-k') { bpush(); BX.p.kerf = v > 0 ? v : 0; bchanged(); toast(BX.p.kerf ? `Kerf ${BX.p.kerf} mm appliqué à l’export SVG` : 'Kerf désactivé'); }
   if (e.target.id === 'bx-fw') { bpush(); BX.p.finger = v > 0 ? v : 0; bchanged(); }
 });
 $('#bx-bar').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const a = b.dataset.a, f = curF();
-  if (a === 'close') { if (BX.tmp.pts.length >= 3) setFacePts(BX.tmp.pts); else toast('Il faut au moins 3 points'); }
+  if (a === 'close') { if (BX.tmp.pts.length < 3) toast('Il faut au moins 3 points'); else if (BX.tmp.hole) addHole({ t: 'poly', pts: BX.tmp.pts }); else setFacePts(BX.tmp.pts); }
+  else if (a === 'hdims') holeDialog();
+  else if (a === 'hdup') { bpush(); const h = JSON.parse(JSON.stringify(f.holes[BX.selH])); moveHole(h, 10, 10); f.holes.push(h); BX.selH = f.holes.length - 1; bchanged(); }
+  else if (a === 'hdel') { bpush(); f.holes.splice(BX.selH, 1); BX.selH = -1; bchanged(); }
   else if (a === 'cancel') { BX.tmp = null; bupdate(); bsched(); }
   else if (a === 'dims') rectDialog();
   else if (a === 'delv') {
@@ -449,15 +537,18 @@ function svgDoc(w, h, body) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${svgNum(w)}mm" height="${svgNum(h)}mm" viewBox="0 0 ${svgNum(w)} ${svgNum(h)}">\n${body}</svg>\n`;
 }
 const svgPath = (pts, off) => `<path d="M${pts.map((p) => `${svgNum(p[0] + off[0])} ${svgNum(p[1] + off[1])}`).join(' L')} Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>\n`;
+const svgShapes = (s, off) => svgPath(s.outer, off) + s.holes.map((h) => (h.c
+  ? `<circle cx="${svgNum(h.c[0] + off[0])}" cy="${svgNum(h.c[1] + off[1])}" r="${svgNum(h.r)}" fill="none" stroke="#ff0000" stroke-width="0.1"/>\n`
+  : svgPath(h.pts, off))).join('');
 function faceSVG(f, proj) {
-  const pts = proj.thickness > 0 ? jointPoly(f, proj) : f.pts, b = bboxPts(pts), m = 1;
-  return svgDoc(b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m, svgPath(pts, [m - b[0], m - b[1]]));
+  const s = cutShapes(f, proj), b = bboxPts(s.outer), m = 1;
+  return svgDoc(b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m, svgShapes(s, [m - b[0], m - b[1]]));
 }
 function allSVG(proj) {
-  const faces = proj.faces.filter((f) => f.pts.length >= 3), poly = (f) => (proj.thickness > 0 ? jointPoly(f, proj) : f.pts);
-  const pos = layoutFaces(faces, poly); let b = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const f of faces) { const q = bboxPts(poly(f)), o = pos[f.id]; b = [Math.min(b[0], q[0] + o[0]), Math.min(b[1], q[1] + o[1]), Math.max(b[2], q[2] + o[0]), Math.max(b[3], q[3] + o[1])]; }
-  const m = 2; return svgDoc(b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m, faces.map((f) => svgPath(poly(f), [pos[f.id][0] - b[0] + m, pos[f.id][1] - b[1] + m])).join(''));
+  const faces = proj.faces.filter((f) => f.pts.length >= 3), sh = Object.fromEntries(faces.map((f) => [f.id, cutShapes(f, proj)]));
+  const pos = layoutFaces(faces, (f) => sh[f.id].outer); let b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const f of faces) { const q = bboxPts(sh[f.id].outer), o = pos[f.id]; b = [Math.min(b[0], q[0] + o[0]), Math.min(b[1], q[1] + o[1]), Math.max(b[2], q[2] + o[0]), Math.max(b[3], q[3] + o[1])]; }
+  const m = 2; return svgDoc(b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m, faces.map((f) => svgShapes(sh[f.id], [pos[f.id][0] - b[0] + m, pos[f.id][1] - b[1] + m])).join(''));
 }
 async function exportSVGs(single = false) {
   const faces = BX.p.faces.filter((f) => f.pts.length >= 3); if (!faces.length) return toast('Aucune face dessinée');
@@ -520,7 +611,7 @@ bc.addEventListener('pointerdown', (e) => {
   BX.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (BX.ptrs.size === 2) {
     if (BX.gest && BX.gest.mode === 'drag' && BX.gest.moved) brestore(BX.undo.pop());
-    if (BX.tmp && BX.tmp.t === 'rect') BX.tmp = null;
+    if (BX.tmp && BX.tmp.t !== 'poly') BX.tmp = null;
     const t = bTwo(); BX.gest = { mode: 'pinch', d: t.d, z: BX.z, zoom: BX.rot.zoom, wx: (t.cx - BX.ox) / BX.z, wy: (t.cy - BX.oy) / BX.z }; bsched(); return;
   }
   if (BX.ptrs.size > 2) return;
@@ -530,25 +621,32 @@ bc.addEventListener('pointerdown', (e) => {
   const f = curF(), t = BX.tool;
   if (t === 'hand') BX.gest = pan;
   else if (t === 'select' && f) {
-    const v = f.pts.findIndex((p) => Geo.dist(p, raw) < 16 / BX.z);
-    if (v >= 0) { BX.selV = v; BX.selE = -1; BX.gest = { mode: 'drag', v, before: bsnap(), moved: false }; }
+    const hsel = BX.selH >= 0 && f.holes && f.holes[BX.selH], hv = hsel ? holeHandles(hsel).findIndex((p) => Geo.dist(p, raw) < 16 / BX.z) : -1;
+    const v = hv >= 0 ? -1 : f.pts.findIndex((p) => Geo.dist(p, raw) < 16 / BX.z);
+    let hi = -1;
+    if (hv < 0 && v < 0) (f.holes || []).forEach((h, i) => { const hp = holePts(h); if (Geo.inPoly(raw, hp) || Geo.polyDist(raw, [...hp, hp[0]]) < 10 / BX.z) hi = i; });
+    if (hv >= 0) BX.gest = { mode: 'hdrag', i: hv, before: bsnap(), moved: false };
+    else if (v >= 0) { BX.selV = v; BX.selE = BX.selH = -1; BX.gest = { mode: 'drag', v, before: bsnap(), moved: false }; }
+    else if (hi >= 0) { BX.selH = hi; BX.selV = BX.selE = -1; BX.gest = { mode: 'hmove', start: bGrid(raw), orig: JSON.stringify(f.holes[hi]), before: bsnap(), moved: false }; }
     else {
+      BX.selH = -1;
       let best = -1, bd = 12 / BX.z;
       f.pts.forEach((_, i) => { const d = Geo.segDist(raw, ...edgeOf(f, i)); if (d < bd) { bd = d; best = i; } });
       BX.selV = -1; BX.selE = best; BX.gest = null;
     }
     bupdate();
-  } else if (t === 'poly') {
+  } else if (t === 'poly' || t === 'hpoly') {
     const p = bGrid(raw);
-    if (!BX.tmp) BX.tmp = { t: 'poly', pts: [p] };
-    else if (BX.tmp.pts.length >= 3 && Geo.dist(raw, BX.tmp.pts[0]) < 16 / BX.z) { setFacePts(BX.tmp.pts); fitBox(); }
+    if (!BX.tmp) BX.tmp = { t: 'poly', pts: [p], hole: t === 'hpoly' };
+    else if (BX.tmp.pts.length >= 3 && Geo.dist(raw, BX.tmp.pts[0]) < 16 / BX.z) { if (BX.tmp.hole) addHole({ t: 'poly', pts: BX.tmp.pts }); else { setFacePts(BX.tmp.pts); fitBox(); } }
     else if (Geo.dist(p, BX.tmp.pts[BX.tmp.pts.length - 1]) > 0) BX.tmp.pts.push(p);
     BX.gest = null; bupdate();
-  } else if (t === 'rect') { const p = bGrid(raw); BX.tmp = { t: 'rect', a: p, b: p }; BX.gest = { mode: 'rect' }; }
+  } else if (t === 'rect' || t === 'hrect') { const p = bGrid(raw); BX.tmp = { t, a: p, b: p }; BX.gest = { mode: 'rect' }; }
+  else if (t === 'hcircle') { BX.tmp = { t: 'hcircle', c: bGrid(raw), r: 0 }; BX.gest = { mode: 'circle' }; }
   bsched();
 });
 bc.addEventListener('pointermove', (e) => {
-  if (BX.mode === 'faces' && BX.tool === 'poly' && BX.tmp) { BX.hover = bGrid(bWorld(e)); bsched(); }
+  if (BX.mode === 'faces' && (BX.tool === 'poly' || BX.tool === 'hpoly') && BX.tmp) { BX.hover = bGrid(bWorld(e)); bsched(); }
   if (!BX.ptrs.has(e.pointerId)) return;
   BX.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const g = BX.gest; if (!g) return;
@@ -565,6 +663,13 @@ bc.addEventListener('pointermove', (e) => {
     const p = bGrid(bWorld(e)), f = curF();
     if (p[0] !== f.pts[g.v][0] || p[1] !== f.pts[g.v][1]) { if (!g.moved) { g.moved = true; bpush(g.before); } f.pts[g.v] = p; }
   } else if (g.mode === 'rect' && BX.tmp) BX.tmp.b = bGrid(bWorld(e));
+  else if (g.mode === 'circle' && BX.tmp) BX.tmp.r = Math.round(Geo.dist(bWorld(e), BX.tmp.c) * 2) / 2;
+  else if (g.mode === 'hdrag' || g.mode === 'hmove') {
+    const raw = bWorld(e), p = bGrid(raw), h = curF().holes[BX.selH];
+    if (!g.moved) { g.moved = true; bpush(g.before); }
+    if (g.mode === 'hdrag') setHoleHandle(h, g.i, p, raw);
+    else { const o = JSON.parse(g.orig); moveHole(o, p[0] - g.start[0], p[1] - g.start[1]); curF().holes[BX.selH] = o; }
+  }
   bsched();
 });
 function bend(e) {
@@ -575,13 +680,18 @@ function bend(e) {
   if (g && g.mode === 'pan' && g.tap) { tapEdge(hitEdgeAssembly(g.raw)); bupdate(); }
   else if (g && g.mode === 'rect' && BX.tmp) {
     const [a, b] = [BX.tmp.a, BX.tmp.b];
-    if (Math.abs(b[0] - a[0]) >= BSNAP && Math.abs(b[1] - a[1]) >= BSNAP) setFacePts([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]);
-    BX.tmp = null;
+    const t = BX.tmp.t; BX.tmp = null;
+    if (Math.abs(b[0] - a[0]) >= BSNAP && Math.abs(b[1] - a[1]) >= BSNAP) {
+      if (t === 'hrect') addHole({ t: 'rect', a, b }); else setFacePts([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]);
+    }
+  } else if (g && g.mode === 'circle' && BX.tmp) {
+    const h = { t: 'circle', c: BX.tmp.c, r: BX.tmp.r }; BX.tmp = null; if (h.r >= 0.5) addHole(h);
+  } else if (g && (g.mode === 'hdrag' || g.mode === 'hmove') && g.moved) { bsave();
   } else if (g && g.mode === 'drag' && g.moved) { if (area(curF().pts) < 0) toast('Attention : la face se croise elle-même'); bsave(); }
   BX.gest = null; bupdate(); bsched();
 }
 bc.addEventListener('pointerup', bend);
-bc.addEventListener('pointercancel', () => { BX.gest = null; BX.ptrs.clear(); if (BX.tmp && BX.tmp.t === 'rect') BX.tmp = null; bsched(); });
+bc.addEventListener('pointercancel', () => { BX.gest = null; BX.ptrs.clear(); if (BX.tmp && BX.tmp.t !== 'poly') BX.tmp = null; bsched(); });
 bc.addEventListener('pointerleave', () => { if (BX.hover) { BX.hover = null; bsched(); } });
 bc.addEventListener('contextmenu', (e) => e.preventDefault());
 bc.addEventListener('wheel', (e) => {

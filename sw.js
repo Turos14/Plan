@@ -1,4 +1,4 @@
-const CACHE = 'carnet-v9';
+const CACHE = 'carnet-v10';
 const ASSETS = ['./', 'index.html', 'css/style.css', 'js/db.js', 'js/geo.js', 'js/app.js', 'js/floor.js', 'js/box.js', 'js/backup.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
