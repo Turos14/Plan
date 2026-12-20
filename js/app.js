@@ -11,10 +11,9 @@ const dark = matchMedia('(prefers-color-scheme: dark)');
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
 const state = {
-  nbs: [], items: [], nb: null, pi: 0,
+  nbs: [], nb: null, pi: 0,
   tool: 'pen', color: 'auto', size: 3,
   finger: localStorage.getItem('finger') === '1',
-  month: new Date(), sel: new Date(),
   hist: {}, // pageId -> { undo:[], redo:[] }
 };
 document.body.classList.toggle('finger', state.finger);
@@ -86,7 +85,6 @@ function show(view) {
   $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   document.body.classList.toggle('editing', view === 'editor' || view === 'floored');
   if (view === 'library') renderLibrary();
-  if (view === 'plans') renderPlans();
   if (view === 'floors') renderFloors();
 }
 $$('#tabbar button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
@@ -331,78 +329,6 @@ $('#ed-menu').onclick = () => {
     };
   });
 };
-
-/* ---------- Plans ---------- */
-const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const sameDay = (a, b) => ymd(a) === ymd(b);
-$('#cal-week').innerHTML = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span>${d}</span>`).join('');
-
-async function renderPlans() {
-  state.items = await DB.all('items');
-  const m = state.month, y = m.getFullYear(), mo = m.getMonth();
-  $('#cal-title').textContent = m.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-  const first = new Date(y, mo, 1), offset = (first.getDay() + 6) % 7;
-  const days = new Set(state.items.map((i) => i.date)), today = new Date();
-  let html = '';
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(y, mo, 1 - offset + i);
-    if (i >= 35 && d.getMonth() !== mo) break;
-    const cls = [d.getMonth() !== mo && 'other', sameDay(d, today) && 'today', sameDay(d, state.sel) && 'sel', days.has(ymd(d)) && 'has'].filter(Boolean).join(' ');
-    html += `<button class="${cls}" data-d="${ymd(d)}"><i>${d.getDate()}</i></button>`;
-  }
-  $('#cal-days').innerHTML = html;
-  $('#day-title').textContent = state.sel.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const list = state.items.filter((i) => i.date === ymd(state.sel)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
-  $('#day-list').innerHTML = list.map((i) => `
-    <li class="${i.done ? 'done' : ''}" data-id="${i.id}">
-      <button class="check" data-act="toggle" aria-label="Terminer">${i.done ? '✓' : ''}</button>
-      <button class="txt" data-act="edit"><b>${esc(i.title)}</b><small>${i.time ? esc(i.time) : 'Toute la journée'}${i.notes ? ' · ' + esc(i.notes) : ''}</small></button>
-      <span class="dot" style="background:${i.color}"></span>
-    </li>`).join('');
-  $('#day-empty').hidden = list.length > 0;
-}
-$('#cal-prev').onclick = () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); renderPlans(); };
-$('#cal-next').onclick = () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); renderPlans(); };
-$('#btn-today').onclick = () => { state.sel = new Date(); state.month = new Date(); renderPlans(); };
-$('#cal-days').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  const [y, m, d] = b.dataset.d.split('-').map(Number); state.sel = new Date(y, m - 1, d);
-  if (m - 1 !== state.month.getMonth()) state.month = new Date(y, m - 1, 1);
-  renderPlans();
-});
-$('#day-list').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-act]'); if (!b) return;
-  const it = state.items.find((i) => i.id === b.closest('li').dataset.id);
-  if (b.dataset.act === 'toggle') { it.done = !it.done; await DB.put('items', it); renderPlans(); }
-  else itemSheet(it);
-});
-$('#btn-new-item').onclick = () => itemSheet();
-
-function itemSheet(it) {
-  const cur = it || { id: uid(), title: '', date: ymd(state.sel), time: '', color: COVERS[0], notes: '', done: false };
-  openSheet(`
-    <h3>${it ? 'Modifier' : 'Nouvel élément'}</h3>
-    <input class="field" id="i-title" placeholder="Titre" maxlength="100" value="${esc(cur.title)}" autocomplete="off">
-    <div class="row">
-      <div><label class="lbl">Date</label><input class="field" type="date" id="i-date" value="${cur.date}"></div>
-      <div><label class="lbl">Heure</label><input class="field" type="time" id="i-time" value="${cur.time}"></div>
-    </div>
-    <input class="field" id="i-notes" placeholder="Notes" value="${esc(cur.notes)}" autocomplete="off">
-    <div class="opts" id="o-col">${COVERS.map((c) => `<button data-v="${c}" style="background:${c}" class="${c === cur.color ? 'on' : ''}" aria-label="${c}"></button>`).join('')}</div>
-    <button class="btn-primary" id="i-ok">${it ? 'Enregistrer' : 'Ajouter'}</button>
-    ${it ? '<button class="btn-row danger" id="i-del" style="margin-top:10px;text-align:center">Supprimer</button>' : ''}`, (sh) => {
-    pickOpts($('#o-col', sh), (v) => (cur.color = v));
-    $('#i-ok', sh).onclick = async () => {
-      cur.title = $('#i-title', sh).value.trim(); if (!cur.title) { $('#i-title', sh).focus(); return; }
-      cur.date = $('#i-date', sh).value || cur.date; cur.time = $('#i-time', sh).value; cur.notes = $('#i-notes', sh).value.trim();
-      await DB.put('items', cur);
-      const [y, m, d] = cur.date.split('-').map(Number); state.sel = new Date(y, m - 1, d); state.month = new Date(y, m - 1, 1);
-      closeSheet(); renderPlans();
-    };
-    if (it) $('#i-del', sh).onclick = async () => { await DB.del('items', cur.id); closeSheet(); renderPlans(); };
-    if (!it) $('#i-title', sh).focus();
-  });
-}
 
 /* ---------- Démarrage / PWA ---------- */
 show('library');
