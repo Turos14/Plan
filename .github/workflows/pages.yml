@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   deploy:
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -27,4 +28,8 @@ jobs:
         with:
           path: .
       - id: deployment
+        uses: actions/deploy-pages@v4
+      # GitHub Pages renvoie parfois une erreur transitoire (« Deployment failed, try again later ») : un second essai suffit en général
+      - name: Réessayer le déploiement
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
